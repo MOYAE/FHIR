@@ -2,11 +2,12 @@
 
 How a partner system is told that something changed in Moyae, without polling for it.
 
-Moyae implements the core FHIR R4 [`Subscription`](https://hl7.org/fhir/R4/subscription.html) resource with a `rest-hook` channel. It does not use R5 topics or the Subscriptions Backport guide. Two Moyae extensions on `Subscription.channel` let the subscriber say which related resources it wants delivered with the triggering one, so a single notification is enough to show a result.
+Moyae implements the core FHIR R4 [`Subscription`](https://hl7.org/fhir/R4/subscription.html) resource with a `rest-hook` channel. It does not use R5 topics or the Subscriptions Backport guide. One Moyae extension on `Subscription.channel` lets the subscriber say which measurements it wants delivered with a finished visit, so a single notification is enough to show a result.
 
-This page has two parts and keeps them apart:
+This page has three parts and keeps them apart:
 
-* [What the API does today](#today) is in production.
+* [Getting connected](#connect) is how a partner backend gets a token and makes its first calls.
+* [What the API does today](#today) is what a subscription does on the sandbox now.
 * [The connectathon profile](#connectathon) is a **draft** agreed with partners for the January 2027 FHIR connectathon. It is not implemented yet and may still change.
 
 ### The flow
@@ -30,6 +31,47 @@ This page has two parts and keeps them apart:
 | 12 | Viewer | Retrieves and displays the measurements. |
 
 Steps 3 to 5 are plain search and work without any subscription. They give the subscriber the day's patients before any result exists. Steps 8 to 12 are the subscription.
+
+### Getting connected
+{: #connect }
+
+Access is by invitation. Moyae registers the partner's system app once, with its scopes and the practice it may read, and sends a one-time link. Whoever opens the link first sees the `client_id` and `client_secret` once; if the secret is lost, Moyae rotates it and the old one stops working. Everything after that is done by the partner's backend, with nobody at Moyae involved.
+
+| | Sandbox |
+|---|---|
+| FHIR base (R4) | `https://api.moyae-dev.com/fhir` |
+| Token endpoint | `https://api.moyae-dev.com/fhir/token` |
+| Discovery | `https://api.moyae-dev.com/fhir/.well-known/smart-configuration` |
+| CapabilityStatement | `https://api.moyae-dev.com/fhir/metadata` |
+
+**1. Get a token.** `client_credentials`, with the secret as HTTP Basic or as `client_secret` in the form body. The token is a Bearer token valid for 24 hours; reuse it until shortly before it expires.
+
+```
+curl -X POST https://api.moyae-dev.com/fhir/token \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d grant_type=client_credentials
+```
+
+```json
+{ "access_token": "...", "token_type": "Bearer", "expires_in": 86400, "scope": "system/Patient.read system/Encounter.read ..." }
+```
+
+**2. Read.** Any search the app's scopes allow. A type outside them answers `403` with an `OperationOutcome`.
+
+```
+curl -H "Authorization: Bearer $TOKEN" \
+  "https://api.moyae-dev.com/fhir/Appointment?date=2026-12-07"
+```
+
+**3. Subscribe.** `POST /fhir/Subscription` with the same token, as shown in the next section. The subscription is active as soon as the call returns `201`.
+
+**What a receiver should do.**
+
+* Check `X-Subscription-Secret` on every call and reject anything else.
+* Answer `2xx` within a couple of seconds and do the work afterwards. A slow answer is retried and arrives twice.
+* Be idempotent: key on resource id and `meta.versionId`. The same version can arrive more than once.
+* Filter on `status` itself; see the limits below.
+* After any downtime, catch up with a search, and read the subscription back to check it is still `active`.
 
 ### What the API does today
 {: #today }
@@ -73,22 +115,34 @@ X-Subscription-Secret: <secret>
 
 * Only the resource type in `criteria` is applied. Search parameters after the `?` are stored but not evaluated, so the receiver gets every write of that type and filters for itself.
 * The body is the single resource, not a Bundle.
-* Deletes are not notified. Reconcile with a search.
+* There is no delete notification. A resource removed in the EMR arrives as an update with `status` `entered-in-error`; treat that as a delete.
+* The body is the resource as it is at delivery time, not as it was at the change. A retry, or a delivery that waited, carries the latest version, so intermediate versions can be skipped.
 * Only `X-Subscription-Secret` is kept from `channel.header`. Other headers are not replayed.
 
-**Delivery.** At least once, so receivers must be idempotent (key on resource id and `meta.versionId`). Any 2xx answer within 15 seconds is success. A failed delivery is retried up to 8 times with exponential backoff starting at 5 seconds. After 20 failed deliveries in a row the subscription moves to `status = error` with the last failure in `Subscription.error`; delete it, create a new one and catch up with a search.
+**Delivery.** At least once, so receivers must be idempotent (key on resource id and `meta.versionId`). Any 2xx answer within 15 seconds is success. A failed delivery is retried up to 8 times with exponential backoff starting at 5 seconds. After 20 failed deliveries in a row the subscription moves to `status = error` with the last failure in `Subscription.error`; delete it, create a new one and catch up with a search. Retries count towards the 20, so an endpoint that is down while a clinic is busy can reach it within minutes.
+
+### Catching up after a missed notification
+{: #reconcile }
+
+A notification is a prompt, not the record. A receiver cannot notice one that never arrived, so treat the search as the source of truth and run it on a schedule (for example every 15 minutes, and once at the end of the day) as well as after any outage.
+
+```
+GET /fhir/Encounter?status=finished&_lastUpdated=ge2026-12-06T00:00:00Z&_sort=-_lastUpdated
+Authorization: Bearer <token>
+```
+
+* `_lastUpdated` finds both new and amended encounters since the last successful check. Keep the time of that check and ask from there.
+* `date` searches by the encounter's period. An encounter with no end to its period matches every later date, so `date=<today>` can return old encounters; prefer `_lastUpdated`.
+* Results are paged. Follow the `next` link until there is none. `Bundle.total` is not returned.
+* The status code is R4 `finished`. A search for `completed` answers `200` with no entries, not an error.
+* Each result is the encounter as stored. Read its measurements with `Observation?encounter=<id>`.
 
 ### The connectathon profile (draft)
 {: #connectathon }
 
 Target: January 2027 FHIR connectathon, with Moyae as the server. Everything in this section is the agreed design, not shipped behaviour.
 
-The subscriber creates one subscription per trigger. The two agreed triggers:
-
-| Trigger | `criteria` | Fires when |
-|---|---|---|
-| Patient arrived | `Appointment?status=arrived` | An Appointment is checked in. |
-| Visit finished | `Encounter?status=finished` | An Encounter is created or updated with status `finished`. |
+The subscriber creates one subscription for finished visits and names the implementation guide it wants the measurements in. The day's patients and appointments are read by search (steps 3 to 5 of the flow), not by subscription.
 
 ```json
 {
@@ -109,16 +163,16 @@ The subscriber creates one subscription per trigger. The two agreed triggers:
     "header": ["Authorization: Bearer <token>"],
     "extension": [
       {
-        "url": "https://moyae.com/StructureDefinition/filter-by-profile",
+        "url": "https://moyae.com/fhir/StructureDefinition/select-profile-by-code",
         "valueString": "Observation?code=http://snomed.info/sct|251794006"
       },
       {
-        "url": "https://moyae.com/StructureDefinition/filter-by-profile",
+        "url": "https://moyae.com/fhir/StructureDefinition/select-profile-by-code",
         "valueString": "Observation?code=http://snomed.info/sct|363983007"
       },
       {
-        "url": "https://moyae.com/StructureDefinition/filter-by-resource-type",
-        "valueString": "Patient"
+        "url": "https://moyae.com/fhir/StructureDefinition/select-profile-by-code",
+        "valueString": "Observation?code=http://snomed.info/sct|41633001"
       }
     ]
   }
@@ -129,24 +183,23 @@ The subscriber creates one subscription per trigger. The two agreed triggers:
 
 | Element | Meaning |
 |---|---|
-| `criteria` | The trigger. Unlike today, the search parameters are evaluated: only resources that match fire a notification. |
-| `Subscription.extension` (requested guide) | A canonical reference to the implementation guide whose shapes the subscriber wants. Moyae converts its stored resources to that guide's profiles before sending. The extension is defined by the requested guide, not by Moyae. Without it, resources are sent in the shapes documented in this guide. |
-| [`filter-by-profile`](StructureDefinition-filter-by-profile.html) | Repeatable. A search string naming related resources to add to the notification. In the example: refraction (`251794006`) and visual acuity (`363983007`) Observations. |
-| [`filter-by-resource-type`](StructureDefinition-filter-by-resource-type.html) | Repeatable. A resource type to add for the same patient. In the example: the `Patient`. |
+| `criteria` | The trigger. Unlike today, the status is applied: only a finished Encounter fires a notification. |
+| `Subscription.extension` (requested guide) | A canonical reference to the implementation guide whose shapes the subscriber wants. Moyae converts its stored measurements to that guide's profiles before sending. The extension is defined by the requested guide, not by Moyae. A guide Moyae has not loaded is refused when the subscription is created. |
+| [`select-profile-by-code`](StructureDefinition-select-profile-by-code.html) | Repeatable. A search string on `Observation.code`. The code picks the profile of the requested guide that introduces it. In the example: refraction (`251794006`), visual acuity (`363983007`) and intraocular pressure (`41633001`). With none, every profile of the guide that Moyae can fill is sent. |
 | `channel.header` | Every header is stored and sent with each notification, so the subscriber can protect its endpoint with its own `Authorization` value. |
 
 **Notification.** One `POST` to the endpoint whose body is a `Bundle` of type `transaction`, so the receiver can validate it and forward it to its own FHIR server unchanged. It contains:
 
-1. the resource that matched `criteria` (the Encounter or Appointment),
-2. the resources selected by each `filter-by-resource-type`,
-3. the resources selected by each `filter-by-profile`.
+1. the finished Encounter,
+2. its Patient,
+3. the measurements recorded in that Encounter that match a `select-profile-by-code`, as Observations in the shape of the requested guide.
 
-All entries are for the patient of the triggering resource and are in the shape of the requested guide.
+Every entry is a `PUT` by id, so a repeated delivery overwrites and does not duplicate. A measurement recorded for both eyes in one exam entry becomes one Observation per eye. A measurement that cannot meet the requested profile is left out and is not sent in another shape. When a finished Encounter is saved again with nothing changed, nothing is sent; when a measurement is amended, the Bundle is sent again.
 
 **Open points.** These are not settled and will be decided before the connectathon:
 
-* Which Observations a `filter-by-profile` returns: only those recorded in the triggering Encounter, or the patient's history as well. At check-in there is usually no measurement from the current visit yet.
-* The `request` method on each Bundle entry (`PUT` by id is proposed, so a repeated delivery overwrites and does not duplicate).
+* Whether the Patient belongs in the Bundle or the subscriber prefers the Observations alone.
+* How to say that one eye was not measured, where the requested guide requires a value.
 * Which endpoint origins a system app may register.
 
 Feedback on this draft: [partnerships@moyae.com](mailto:partnerships@moyae.com).

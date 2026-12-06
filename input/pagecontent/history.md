@@ -1,5 +1,12 @@
 ## History
 
+### 0.1.2 (December 2026)
+
+* [Subscriptions](subscriptions.html): added "Getting connected" (registration, token, first read, first subscription) and what a receiver should do.
+* Revised the draft connectathon profile to the shape agreed in November: one trigger (the finished Encounter), the channel extension renamed `select-profile-by-code` at `https://moyae.com/fhir/StructureDefinition/select-profile-by-code`, and the Encounter and Patient always in the Bundle. Removed `filter-by-profile` and `filter-by-resource-type`.
+* Corrected two statements about today's notifications: a removed resource arrives as `entered-in-error`, and the body is the resource as it is at delivery time.
+* Added "Catching up after a missed notification": the search to run on a schedule and after any outage.
+
 ### 0.1.1 (November 2026)
 
 * Added the [Subscriptions](subscriptions.html) page: how rest-hook Subscriptions work today, and the draft connectathon profile with the two `Subscription.channel` extensions (`filter-by-profile`, `filter-by-resource-type`).

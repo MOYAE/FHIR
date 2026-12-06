@@ -4,7 +4,7 @@ name: MoyaeFhirOphthalmology
 title: "Moyae Ophthalmology FHIR Implementation Guide"
 description: "Implementation Guide for the ophthalmology FHIR resources the Moyae EMR emits: Visual Acuity, Intraocular Pressure and Refraction observations, VisionPrescription and its extensions. Documents the current shape and the target shape it is converging on with peer ophthalmology guides."
 status: draft
-version: 0.1.1
+version: 0.1.2
 fhirVersion: 4.0.1
 copyrightYear: 2026+
 releaseLabel: ci-build
@@ -38,8 +38,7 @@ parameters:
     - https://moyae.com/fhir/StructureDefinition/vision-prescription-source-observation
     - https://moyae.com/fhir/StructureDefinition/lens-material
     - https://moyae.com/fhir/StructureDefinition/balance-lens
-    - https://moyae.com/StructureDefinition/filter-by-profile
-    - https://moyae.com/StructureDefinition/filter-by-resource-type
+    - https://moyae.com/fhir/StructureDefinition/select-profile-by-code
 
 pages:
   index.md:
