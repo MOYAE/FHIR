@@ -47,29 +47,16 @@ Marks a `lensSpecification` entry as a balance lens: no refractive correction, p
 * value[x] only boolean
 * value[x] 1..1
 
-// Subscription channel extensions (draft, January 2027 connectathon). Published at the
-// URLs agreed with partners (no /fhir/ segment); see subscriptions.html.
+// Subscription channel extension (draft, January 2027 connectathon). Published at the URL
+// agreed with partners; see subscriptions.html.
 
-Extension:      SubscriptionFilterByProfile
-Id:             filter-by-profile
-Title:          "Subscription Filter By Profile"
+Extension:      SubscriptionSelectProfileByCode
+Id:             select-profile-by-code
+Title:          "Subscription Select Profile By Code"
 Description:    """
-Names related resources to add to a Subscription notification. The value is a FHIR search string (resource type, `?`, search parameters), for example `Observation?code=http://snomed.info/sct|363983007`. Resources matching it for the patient of the triggering resource are added to the notification Bundle. Repeatable. Draft: see [Subscriptions](subscriptions.html).
+Names one kind of measurement to add to a Subscription notification. The value is a FHIR search string on `Observation.code`, for example `Observation?code=http://snomed.info/sct|363983007`. The code selects the profile of the requested implementation guide that introduces it, and the measurements of the triggering Encounter are sent in that profile's shape. Repeatable. Draft: see [Subscriptions](subscriptions.html).
 """
-* ^url = "https://moyae.com/StructureDefinition/filter-by-profile"
-* ^status = #draft
-* ^context[+].type = #element
-* ^context[=].expression = "Subscription.channel"
-* value[x] only string
-* value[x] 1..1
-
-Extension:      SubscriptionFilterByResourceType
-Id:             filter-by-resource-type
-Title:          "Subscription Filter By Resource Type"
-Description:    """
-Names a resource type to add to a Subscription notification for the patient of the triggering resource, for example `Patient`. Repeatable. Draft: see [Subscriptions](subscriptions.html).
-"""
-* ^url = "https://moyae.com/StructureDefinition/filter-by-resource-type"
+* ^url = "https://moyae.com/fhir/StructureDefinition/select-profile-by-code"
 * ^status = #draft
 * ^context[+].type = #element
 * ^context[=].expression = "Subscription.channel"

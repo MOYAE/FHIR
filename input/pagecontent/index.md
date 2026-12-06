@@ -1,6 +1,6 @@
 ## Moyae Ophthalmology FHIR Implementation Guide
 
-**Version 0.1.1** — profiles and extensions for the resources Moyae emits today, plus the shape they are moving to.
+**Version 0.1.2** — profiles and extensions for the resources Moyae emits today, plus the shape they are moving to.
 
 This guide documents what the Moyae EMR actually writes to its FHIR store, not an aspirational model. Where the current emission differs from idiomatic FHIR R4 or from peer ophthalmology guides, the [Relationships and caveats](relationships.html) page says so and gives the migration plan. The [History](history.html) page lists what changed in each release.
 
@@ -17,8 +17,7 @@ This guide documents what the Moyae EMR actually writes to its FHIR store, not a
 |---|---|---|
 | [VisionPrescriptionSourceObservation](StructureDefinition-vision-prescription-source-observation.html) | VisionPrescription | The exam Observation a draft or signed prescription was built from. The durable link; `Observation.focus` is the transitional one. |
 | [LensMaterial](StructureDefinition-lens-material.html) | VisionPrescription.lensSpecification | Glasses lens material (CR-39, polycarbonate, Trivex, high-index, glass) from the [LensMaterial code system](CodeSystem-moyae-lens-material-cs.html). |
-| [SubscriptionFilterByProfile](StructureDefinition-filter-by-profile.html) | Subscription.channel | Draft. Related resources (as a search string) to add to a notification. See [Subscriptions](subscriptions.html). |
-| [SubscriptionFilterByResourceType](StructureDefinition-filter-by-resource-type.html) | Subscription.channel | Draft. A resource type to add to a notification for the same patient. |
+| [SubscriptionSelectProfileByCode](StructureDefinition-select-profile-by-code.html) | Subscription.channel | Draft. One kind of measurement (as a search string on its code) to add to a notification. See [Subscriptions](subscriptions.html). |
 | [BalanceLens](StructureDefinition-balance-lens.html) | VisionPrescription.lensSpecification | Marks an eye prescribed a balance lens, which base R4 cannot express because `sphere` is a decimal. |
 
 ### Important characteristics of the current implementation
