@@ -118,6 +118,7 @@ X-Subscription-Secret: <secret>
 * There is no delete notification. A resource removed in the EMR arrives as an update with `status` `entered-in-error`; treat that as a delete.
 * The body is the resource as it is at delivery time, not as it was at the change. A retry, or a delivery that waited, carries the latest version, so intermediate versions can be skipped.
 * Only `X-Subscription-Secret` is kept from `channel.header`. Other headers are not replayed.
+* Any type the app can read is accepted in `criteria` today. That is being narrowed to the two events in [What you will be able to subscribe to](#events); a subscription to results such as `Observation` will be refused. Build on those two events.
 
 **Delivery.** At least once, so receivers must be idempotent (key on resource id and `meta.versionId`). Any 2xx answer within 15 seconds is success. A failed delivery is retried up to 8 times with exponential backoff starting at 5 seconds. After 20 failed deliveries in a row the subscription moves to `status = error` with the last failure in `Subscription.error`; delete it, create a new one and catch up with a search. Retries count towards the 20, so an endpoint that is down while a clinic is busy can reach it within minutes.
 
@@ -136,6 +137,20 @@ Authorization: Bearer <token>
 * Results are paged. Follow the `next` link until there is none. `Bundle.total` is not returned.
 * The status code is R4 `finished`. A search for `completed` answers `200` with no entries, not an error.
 * Each result is the encounter as stored. Read its measurements with `Observation?encounter=<id>`.
+
+### What you will be able to subscribe to
+{: #events }
+
+Not shipped yet; this is the design the connectathon work is being built to.
+
+A subscription is for a clinic event that happens about once per patient per visit, not for every save of a resource. Results are saved many times while a visit is in progress, so a subscription to `Observation` (or conditions, medications, documents) would deliver half-finished values by the hundred. Those types stay readable by search.
+
+| `criteria` | Fires | Notification |
+|---|---|---|
+| `Appointment?status=arrived` | Once, when the patient is checked in. | A Bundle with the Appointment and its Patient. |
+| `Encounter?status=finished` | Once, when the visit is signed, and again only if a result in it is amended. | A Bundle with the Patient, the Encounter and the requested measurements, as described in the next section. |
+
+Anything else in `criteria` will be answered with `400` and an `OperationOutcome` that names the two supported events. A requested guide, or a `select-profile-by-code` value, that Moyae does not know will be refused the same way, so a typing mistake shows up when subscribing and not as silence afterwards.
 
 ### The connectathon profile (draft)
 {: #connectathon }

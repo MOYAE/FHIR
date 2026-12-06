@@ -6,6 +6,7 @@
 * Revised the draft connectathon profile to the shape agreed in November: one trigger (the finished Encounter), the channel extension renamed `select-profile-by-code` at `https://moyae.com/fhir/StructureDefinition/select-profile-by-code`, and the Encounter and Patient always in the Bundle. Removed `filter-by-profile` and `filter-by-resource-type`.
 * Corrected two statements about today's notifications: a removed resource arrives as `entered-in-error`, and the body is the resource as it is at delivery time.
 * Added "Catching up after a missed notification": the search to run on a schedule and after any outage.
+* Added "What you will be able to subscribe to": two events, patient arrived and encounter finished. Result types such as Observation will not be subscribable.
 
 ### 0.1.1 (November 2026)
 
