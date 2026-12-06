@@ -69,8 +69,11 @@ jobs:
             https://github.com/HL7/fhir-ig-publisher/releases/latest/download/publisher.jar \
             -o input-cache/publisher.jar
 
+      # Newer publishers refuse a template that runs scripts unless it is named as trusted, and stop the
+      # build with "is not a trusted template". fhir.base.template is HL7's own base template, set in ig.ini.
+      # Trust that one by name, never "all".
       - name: "Run IG Publisher (-no-sushi: we already ran it)"
-        run: java -Xmx4g -jar input-cache/publisher.jar -ig . -no-sushi
+        run: java -Xmx4g -jar input-cache/publisher.jar -ig . -no-sushi -trust-template "fhir.base.template"
 
       - name: Preserve CNAME for custom domain in published artifact
         run: cp CNAME output/CNAME
